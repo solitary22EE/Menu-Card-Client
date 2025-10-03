@@ -23,20 +23,46 @@ const Products = () => {
     category: "",
     active: true,
     imageUrl: "",
+    startDate: "",
+    endDate: "",
   });
 
   const [editingId, setEditingId] = useState(null);
   const [editingProduct, setEditingProduct] = useState({});
 
-  // Fetch categories and products from Firebase
+  // Fetch categories
   const fetchCategories = async () => {
     const snapshot = await getDocs(collection(db, "categories"));
-    setCategories(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
+    setCategories(snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })));
   };
 
+  // Fetch products and auto-update active status
   const fetchProducts = async () => {
     const snapshot = await getDocs(collection(db, "products"));
-    setProducts(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
+    const fetchedProducts = snapshot.docs.map((doc) => ({
+      id: doc.id,
+      ...doc.data(),
+    }));
+
+    const today = new Date();
+
+    // Auto-update active status based on date range
+    for (const prod of fetchedProducts) {
+      if (prod.startDate && prod.endDate) {
+        const start = new Date(prod.startDate);
+        const end = new Date(prod.endDate);
+        const shouldBeActive = today >= start && today <= end;
+
+        if (prod.active !== shouldBeActive) {
+          await updateDoc(doc(db, "products", prod.id), {
+            active: shouldBeActive,
+          });
+          prod.active = shouldBeActive;
+        }
+      }
+    }
+
+    setProducts(fetchedProducts);
   };
 
   useEffect(() => {
@@ -61,6 +87,8 @@ const Products = () => {
       category: "",
       active: true,
       imageUrl: "",
+      startDate: "",
+      endDate: "",
     });
     fetchProducts();
   };
@@ -85,7 +113,7 @@ const Products = () => {
     fetchProducts();
   };
 
-  // Toggle product active/inactive
+  // Manual toggle (overrides seasonal auto)
   const toggleActive = async (product) => {
     await updateDoc(doc(db, "products", product.id), {
       active: !product.active,
@@ -94,9 +122,9 @@ const Products = () => {
   };
 
   // Group products by category
-  const groupedProducts = categories.map(cat => ({
+  const groupedProducts = categories.map((cat) => ({
     ...cat,
-    products: products.filter(prod => prod.category === cat.name),
+    products: products.filter((prod) => prod.category === cat.name),
   }));
 
   return (
@@ -107,7 +135,7 @@ const Products = () => {
         <div className="p-6">
           <h2 className="text-3xl font-bold mb-4">Products Management</h2>
           <p className="mb-6 text-gray-600">
-            Add, update, delete, activate/deactivate products with image URL.
+            Add, update, delete, activate/deactivate products with seasonal rules.
           </p>
 
           {/* Add New Product */}
@@ -118,32 +146,42 @@ const Products = () => {
                 type="text"
                 placeholder="Name"
                 value={newProduct.name}
-                onChange={(e) => setNewProduct({ ...newProduct, name: e.target.value })}
+                onChange={(e) =>
+                  setNewProduct({ ...newProduct, name: e.target.value })
+                }
                 className="border rounded px-3 py-2"
               />
               <input
                 type="text"
                 placeholder="Ingredients"
                 value={newProduct.ingredients}
-                onChange={(e) => setNewProduct({ ...newProduct, ingredients: e.target.value })}
+                onChange={(e) =>
+                  setNewProduct({ ...newProduct, ingredients: e.target.value })
+                }
                 className="border rounded px-3 py-2"
               />
               <textarea
                 placeholder="Description"
                 value={newProduct.description}
-                onChange={(e) => setNewProduct({ ...newProduct, description: e.target.value })}
+                onChange={(e) =>
+                  setNewProduct({ ...newProduct, description: e.target.value })
+                }
                 className="border rounded px-3 py-2 md:col-span-2"
               />
               <input
                 type="number"
                 placeholder="Price"
                 value={newProduct.price}
-                onChange={(e) => setNewProduct({ ...newProduct, price: e.target.value })}
+                onChange={(e) =>
+                  setNewProduct({ ...newProduct, price: e.target.value })
+                }
                 className="border rounded px-3 py-2"
               />
               <select
                 value={newProduct.category}
-                onChange={(e) => setNewProduct({ ...newProduct, category: e.target.value })}
+                onChange={(e) =>
+                  setNewProduct({ ...newProduct, category: e.target.value })
+                }
                 className="border rounded px-3 py-2"
               >
                 <option value="">Select Category</option>
@@ -157,8 +195,30 @@ const Products = () => {
                 type="text"
                 placeholder="Image URL"
                 value={newProduct.imageUrl}
-                onChange={(e) => setNewProduct({ ...newProduct, imageUrl: e.target.value })}
+                onChange={(e) =>
+                  setNewProduct({ ...newProduct, imageUrl: e.target.value })
+                }
                 className="border rounded px-3 py-2 md:col-span-2"
+              />
+
+              {/* Seasonal activation */}
+              <label className="text-sm text-gray-600">Start Date</label>
+              <input
+                type="date"
+                value={newProduct.startDate}
+                onChange={(e) =>
+                  setNewProduct({ ...newProduct, startDate: e.target.value })
+                }
+                className="border rounded px-3 py-2"
+              />
+              <label className="text-sm text-gray-600">End Date</label>
+              <input
+                type="date"
+                value={newProduct.endDate}
+                onChange={(e) =>
+                  setNewProduct({ ...newProduct, endDate: e.target.value })
+                }
+                className="border rounded px-3 py-2"
               />
             </div>
             <button
@@ -169,15 +229,17 @@ const Products = () => {
             </button>
           </div>
 
-          {/* Product List Grouped by Category */}
-          {groupedProducts.map(cat => (
+          {/* Product List */}
+          {groupedProducts.map((cat) => (
             <div key={cat.id} className="mb-8">
-              <h3 className="text-2xl font-semibold mb-4 border-b pb-2">{cat.name}</h3>
+              <h3 className="text-2xl font-semibold mb-4 border-b pb-2">
+                {cat.name}
+              </h3>
               {cat.products.length === 0 ? (
                 <p className="text-gray-500">No products in this category.</p>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
-                  {cat.products.map(prod => (
+                  {cat.products.map((prod) => (
                     <div
                       key={prod.id}
                       className="bg-white p-4 rounded shadow hover:shadow-lg transition flex flex-col justify-between"
@@ -188,7 +250,10 @@ const Products = () => {
                             type="text"
                             value={editingProduct.name}
                             onChange={(e) =>
-                              setEditingProduct({ ...editingProduct, name: e.target.value })
+                              setEditingProduct({
+                                ...editingProduct,
+                                name: e.target.value,
+                              })
                             }
                             className="border px-2 py-1 rounded mb-2"
                           />
@@ -196,14 +261,20 @@ const Products = () => {
                             type="text"
                             value={editingProduct.ingredients}
                             onChange={(e) =>
-                              setEditingProduct({ ...editingProduct, ingredients: e.target.value })
+                              setEditingProduct({
+                                ...editingProduct,
+                                ingredients: e.target.value,
+                              })
                             }
                             className="border px-2 py-1 rounded mb-2"
                           />
                           <textarea
                             value={editingProduct.description}
                             onChange={(e) =>
-                              setEditingProduct({ ...editingProduct, description: e.target.value })
+                              setEditingProduct({
+                                ...editingProduct,
+                                description: e.target.value,
+                              })
                             }
                             className="border px-2 py-1 rounded mb-2"
                           />
@@ -211,14 +282,20 @@ const Products = () => {
                             type="number"
                             value={editingProduct.price}
                             onChange={(e) =>
-                              setEditingProduct({ ...editingProduct, price: e.target.value })
+                              setEditingProduct({
+                                ...editingProduct,
+                                price: e.target.value,
+                              })
                             }
                             className="border px-2 py-1 rounded mb-2"
                           />
                           <select
                             value={editingProduct.category}
                             onChange={(e) =>
-                              setEditingProduct({ ...editingProduct, category: e.target.value })
+                              setEditingProduct({
+                                ...editingProduct,
+                                category: e.target.value,
+                              })
                             }
                             className="border px-2 py-1 rounded mb-2"
                           >
@@ -234,10 +311,36 @@ const Products = () => {
                             placeholder="Image URL"
                             value={editingProduct.imageUrl}
                             onChange={(e) =>
-                              setEditingProduct({ ...editingProduct, imageUrl: e.target.value })
+                              setEditingProduct({
+                                ...editingProduct,
+                                imageUrl: e.target.value,
+                              })
                             }
                             className="border px-2 py-1 rounded mb-2"
                           />
+                          <input
+                            type="date"
+                            value={editingProduct.startDate || ""}
+                            onChange={(e) =>
+                              setEditingProduct({
+                                ...editingProduct,
+                                startDate: e.target.value,
+                              })
+                            }
+                            className="border px-2 py-1 rounded mb-2"
+                          />
+                          <input
+                            type="date"
+                            value={editingProduct.endDate || ""}
+                            onChange={(e) =>
+                              setEditingProduct({
+                                ...editingProduct,
+                                endDate: e.target.value,
+                              })
+                            }
+                            className="border px-2 py-1 rounded mb-2"
+                          />
+
                           <div className="flex justify-end gap-2">
                             <button
                               onClick={updateProduct}
@@ -263,8 +366,15 @@ const Products = () => {
                             />
                           )}
                           <h3 className="text-lg font-semibold">{prod.name}</h3>
-                          <p className="text-sm text-gray-600">{prod.ingredients}</p>
-                          <p className="text-gray-700 font-medium">${prod.price}</p>
+                          <p className="text-sm text-gray-600">
+                            {prod.ingredients}
+                          </p>
+                          <p className="text-gray-700 font-medium">
+                            ${prod.price}
+                          </p>
+                          <p className="text-xs text-gray-500">
+                            {prod.startDate} → {prod.endDate}
+                          </p>
                           <span
                             className={`mt-2 inline-block px-2 py-1 rounded text-sm text-white ${
                               prod.active ? "bg-green-500" : "bg-gray-400"
@@ -272,6 +382,8 @@ const Products = () => {
                           >
                             {prod.active ? "Active" : "Inactive"}
                           </span>
+
+                          {/* Manual toggle always available */}
                           <div className="flex justify-between mt-2">
                             <button
                               onClick={() => toggleActive(prod)}
@@ -279,7 +391,7 @@ const Products = () => {
                                 prod.active ? "bg-green-500" : "bg-gray-400"
                               } hover:opacity-80 transition`}
                             >
-                              {prod.active ? "Active" : "Inactive"}
+                              {prod.active ? "Deactivate" : "Activate"}
                             </button>
                             <div className="flex gap-2">
                               <button
